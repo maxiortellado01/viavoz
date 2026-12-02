@@ -1,0 +1,104 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Cache Android Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build native app bundle for Android
+        env:
+          VITE_BASE_PATH: ./
+          VITE_APK_REPO: ${{ github.repository }}
+          VITE_APK_BUILD: ${{ github.run_number }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
+        run: npm run build
+
+      - name: Initialize & sync Capacitor Android with native voice, browser, icons & shortcuts
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor/browser @capacitor-community/text-to-speech @capacitor-community/speech-recognition
+          npx cap add android || true
+          node scripts/setup-android-shortcuts.mjs
+          npx cap sync android
+
+      - name: Build Android APK (Signed Release if secrets exist, else Debug)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "Building signed Release APK..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/viavoz-release.jks
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file=/tmp/viavoz-release.jks \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            rm -f /tmp/viavoz-release.jks
+            if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+              cp app/build/outputs/apk/release/app-release.apk ../ViaVoz.apk
+            else
+              cp app/build/outputs/apk/release/app-release-unsigned.apk ../ViaVoz.apk
+            fi
+          else
+            echo "Building Debug APK (no release keystore secrets configured)..."
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../ViaVoz.apk
+          fi
+
+      - name: Upload ViaVoz-Android-APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViaVoz-Android-APK
+          path: ViaVoz.apk
+
+      - name: Publish direct APK download in GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: ViaVoz Android APK (Build #${{ github.run_number }})
+          body: |
+            Instalador nativo oficial de **ViaVoz** para Android.
+            - Descarga **ViaVoz.apk** directamente en tu celular y ábrelo para instalar o actualizar encima sin perder tu progreso.
+            - Compilación automática #${{ github.run_number }} (`${{ github.sha }}`).
+          files: ViaVoz.apk
+          make_latest: true

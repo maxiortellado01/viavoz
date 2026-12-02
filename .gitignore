@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+public/ort/
+.vite/
+android/
+ios/
+*.apk
+*.aab
+*.jks
+*.keystore
+.DS_Store
+*.log
+.env*
+!.env.example

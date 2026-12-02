@@ -1,0 +1,6 @@
+{
+  "name": "ViaVoz",
+  "description": "Traductor de voz y estudio offline de español a inglés y chino simplificado con lecturas guiadas y tarjetas de repaso.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
