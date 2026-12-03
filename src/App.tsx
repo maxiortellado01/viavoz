@@ -1,4 +1,4 @@
-import {BookOpen, Cloud, Compass, Languages, Loader2, Mic, Moon, Sun} from 'lucide-react';
+import {BookOpen, Cloud, Compass, Download, Languages, Loader2, Mic, Moon, Sun} from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppUpdateNotice} from './components/AppUpdateNotice';
 import {GoogleDriveSyncModal} from './components/GoogleDriveSyncModal';
@@ -26,9 +26,14 @@ import {
   type GoogleUserSummary,
 } from './services/googleDriveSync';
 import {
+  checkLatestApkRelease,
   exitAndroidApp,
+  getApkBuildInfo,
+  isCapacitorNativeAndroid,
   listenAndroidBackButton,
   listenAppShortcutLinks,
+  openExternalUrl,
+  type ApkReleaseCheckResult,
   type AppShortcutTarget,
 } from './services/nativeSpeechBridge';
 import {stopSpeaking} from './services/speechService';
@@ -154,10 +159,74 @@ export default function App() {
     'idle' | 'saving' | 'saved' | 'error'
   >('idle');
   const [lastAutoSyncTime, setLastAutoSyncTime] = useState<string | null>(null);
+  const [apkUpdate, setApkUpdate] = useState<ApkReleaseCheckResult | null>(null);
+  const lastApkCheckRef = useRef(0);
 
   const queueAutoDriveBackup = useCallback(() => {
     setAutoSyncVersion((v) => v + 1);
   }, []);
+
+  useEffect(() => {
+    if (!isOnline || settings.forceOffline) return;
+
+    const buildInfo = getApkBuildInfo();
+    const isInstalledApk =
+      isCapacitorNativeAndroid() || buildInfo.buildNumber !== 'local';
+    if (!isInstalledApk || !buildInfo.repoSlug) return;
+
+    let cancelled = false;
+    const CHECK_COOLDOWN_MS = 30 * 60 * 1000;
+
+    const runApkCheck = (force: boolean) => {
+      const now = Date.now();
+      if (!force && now - lastApkCheckRef.current < CHECK_COOLDOWN_MS) return;
+      lastApkCheckRef.current = now;
+
+      void checkLatestApkRelease(buildInfo.repoSlug).then((res) => {
+        if (cancelled || !res.found) return;
+        const latestNum = Number(res.latestBuild);
+        const currentNum = Number(buildInfo.buildNumber);
+        const isNewer =
+          Number.isFinite(latestNum) && latestNum > 0
+            ? Number.isFinite(currentNum)
+              ? latestNum > currentNum
+              : true
+            : Boolean(
+                res.latestBuild && res.latestBuild !== buildInfo.buildNumber,
+              );
+
+        if (!isNewer) {
+          setApkUpdate(null);
+          return;
+        }
+
+        try {
+          const dismissed = sessionStorage.getItem('viavoz-dismissed-apk-build');
+          if (dismissed && dismissed === (res.latestBuild || res.releaseTitle)) {
+            return;
+          }
+        } catch {
+          // ignore storage restrictions
+        }
+
+        setApkUpdate(res);
+      });
+    };
+
+    runApkCheck(true);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runApkCheck(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isOnline, settings.forceOffline]);
 
   useEffect(() => {
     return initGoogleAuth((u, tokenOk) => {
@@ -900,6 +969,55 @@ export default function App() {
           status={updater.status}
           onApplyUpdate={updater.applyUpdate}
         />
+        {apkUpdate && (
+          <div className="mb-4 rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/95 dark:bg-emerald-950/50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm text-emerald-950 dark:text-emerald-100">
+              <Download className="h-4 w-4 mt-0.5 text-[#047857] dark:text-emerald-400 shrink-0" />
+              <div>
+                <p className="font-bold">
+                  Actualización disponible de ViaVoz
+                  {apkUpdate.latestBuild ? ` (Build #${apkUpdate.latestBuild})` : ''}
+                </p>
+                <p className="text-xs text-emerald-900/85 dark:text-emerald-200/85">
+                  Descarga el nuevo APK e instálalo encima sin perder tu progreso ni favoritos.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {(apkUpdate.downloadUrl || apkUpdate.releasePageUrl) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void openExternalUrl(
+                      apkUpdate.downloadUrl || apkUpdate.releasePageUrl || '',
+                    )
+                  }
+                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#047857] px-3.5 text-xs font-bold text-white hover:bg-[#065F46] whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Descargar APK
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem(
+                      'viavoz-dismissed-apk-build',
+                      apkUpdate.latestBuild || apkUpdate.releaseTitle || '1',
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  setApkUpdate(null);
+                }}
+                className="min-h-[38px] rounded-xl border border-emerald-300 dark:border-emerald-800 px-3 text-xs font-semibold text-emerald-900 dark:text-emerald-200 whitespace-nowrap"
+              >
+                Más tarde
+              </button>
+            </div>
+          </div>
+        )}
         {driveNewerBannerTime && (
           <div className="mb-4 rounded-2xl border border-blue-200 dark:border-blue-800 bg-blue-50/90 dark:bg-blue-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-blue-950 dark:text-blue-100">
