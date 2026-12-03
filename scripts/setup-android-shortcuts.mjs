@@ -89,6 +89,16 @@ for (const bucket of mipmapBuckets) {
         ? icon192
         : null;
   if (srcIcon) {
+    for (const stale of [
+      'ic_launcher.webp',
+      'ic_launcher_round.webp',
+      'ic_launcher_foreground.webp',
+    ]) {
+      const stalePath = path.join(bucketDir, stale);
+      if (fs.existsSync(stalePath)) {
+        fs.rmSync(stalePath, {force: true});
+      }
+    }
     fs.copyFileSync(srcIcon, path.join(bucketDir, 'ic_launcher.png'));
     fs.copyFileSync(srcIcon, path.join(bucketDir, 'ic_launcher_round.png'));
     fs.copyFileSync(srcIcon, path.join(bucketDir, 'ic_launcher_foreground.png'));
