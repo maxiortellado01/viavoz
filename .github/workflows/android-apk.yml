@@ -51,6 +51,8 @@ jobs:
         run: npm run build
 
       - name: Initialize & sync Capacitor Android with native voice, browser, icons & shortcuts
+        env:
+          VITE_APK_BUILD: ${{ github.run_number }}
         run: |
           npm install --no-save --legacy-peer-deps \
             @capacitor/core@8 \
@@ -64,7 +66,7 @@ jobs:
           node scripts/setup-android-shortcuts.mjs
           npx cap sync android
 
-      - name: Build Android APK (Signed Release if secrets exist, else Debug)
+      - name: Build Android APK (Signed Release if secrets exist, else Persistent Debug)
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -88,7 +90,9 @@ jobs:
               cp app/build/outputs/apk/release/app-release-unsigned.apk ../ViaVoz.apk
             fi
           else
-            echo "Building Debug APK (no release keystore secrets configured)..."
+            echo "Building Debug APK with persistent signing certificate..."
+            mkdir -p "$HOME/.android"
+            cp ../scripts/android-debug.keystore "$HOME/.android/debug.keystore"
             ./gradlew assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../ViaVoz.apk
           fi

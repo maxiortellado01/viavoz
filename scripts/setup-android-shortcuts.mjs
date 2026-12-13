@@ -168,6 +168,22 @@ if (fs.existsSync(manifestPath)) {
   fs.writeFileSync(manifestPath, xml, 'utf8');
 }
 
+// 4. Bump Android versionCode and versionName from GitHub build number
+const appGradlePath = path.resolve('android/app/build.gradle');
+const rawBuild = Number(process.env.VITE_APK_BUILD || '1');
+const buildNumber =
+  Number.isFinite(rawBuild) && rawBuild >= 1 ? Math.floor(rawBuild) : 1;
+
+if (fs.existsSync(appGradlePath)) {
+  let gradle = fs.readFileSync(appGradlePath, 'utf8');
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${buildNumber}`);
+  gradle = gradle.replace(
+    /versionName\s+"[^"]+"/,
+    `versionName "1.0.${buildNumber}"`,
+  );
+  fs.writeFileSync(appGradlePath, gradle, 'utf8');
+}
+
 console.log(
-  'Configured Android native launcher icons, permissions (MIC/CAMERA), and App Shortcuts.',
+  `Configured Android native launcher icons, permissions (MIC/CAMERA), App Shortcuts, and version 1.0.${buildNumber} (code ${buildNumber}).`,
 );
