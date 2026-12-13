@@ -7,6 +7,56 @@ import {
 } from '../data/offlinePhrasebook';
 import type {TargetMode, TranslationResult} from '../types';
 
+interface CurriculumPair {
+  variantsEs: string[];
+  en: string;
+  enPhonetic: string;
+  zh: string;
+  zhPinyin: string;
+  unitTitle: string;
+}
+
+let cachedCurriculumPairs: CurriculumPair[] | null = null;
+
+function getCurriculumPairs(): CurriculumPair[] {
+  if (cachedCurriculumPairs) return cachedCurriculumPairs;
+  const pairs: CurriculumPair[] = [];
+
+  for (let u = 0; u < ENGLISH_CURRICULUM.length; u++) {
+    const enUnit = ENGLISH_CURRICULUM[u];
+    const zhUnit = CHINESE_CURRICULUM[u];
+    if (!enUnit || !zhUnit) continue;
+
+    for (let s = 0; s < enUnit.steps.length; s++) {
+      const enStep = enUnit.steps[s];
+      const zhStep = zhUnit.steps[s];
+      if (!enStep || !zhStep) continue;
+
+      const variants = new Set<string>();
+      for (const raw of [enStep.es, zhStep.es]) {
+        const full = normalizeSpanish(raw);
+        if (full) variants.add(full);
+        for (const part of raw.split('/')) {
+          const normPart = normalizeSpanish(part);
+          if (normPart) variants.add(normPart);
+        }
+      }
+
+      pairs.push({
+        variantsEs: Array.from(variants),
+        en: enStep.target,
+        enPhonetic: enStep.romanization,
+        zh: zhStep.target,
+        zhPinyin: zhStep.romanization,
+        unitTitle: enUnit.titleEs,
+      });
+    }
+  }
+
+  cachedCurriculumPairs = pairs;
+  return pairs;
+}
+
 export function normalizeSpanish(input: string): string {
   return input
     .toLowerCase()
@@ -127,19 +177,59 @@ function tokenSimilarity(a: string, b: string): number {
     'las',
     'un',
     'una',
+    'unos',
+    'unas',
     'de',
     'del',
     'a',
+    'al',
     'en',
     'y',
     'o',
     'por',
+    'para',
+    'con',
+    'sin',
     'favor',
     'mi',
+    'mis',
     'tu',
+    'tus',
     'su',
+    'sus',
+    'me',
+    'te',
+    'se',
+    'nos',
+    'le',
+    'lo',
     'es',
+    'son',
+    'soy',
+    'esta',
+    'estan',
+    'estoy',
+    'hay',
+    'tiene',
+    'tengo',
+    'quiero',
+    'quiere',
+    'necesito',
+    'necesita',
+    'puedo',
+    'puede',
+    'como',
+    'donde',
+    'cuando',
+    'cuanto',
+    'cuanta',
+    'cual',
     'que',
+    'muy',
+    'mas',
+    'menos',
+    'si',
+    'no',
   ]);
   const tokensA = normalizeSpanish(a)
     .split(' ')
@@ -154,7 +244,8 @@ function tokenSimilarity(a: string, b: string): number {
   for (const t of tokensA) {
     if (
       tokensB.some(
-        (tb) => tb === t || (t.length >= 4 && tb.startsWith(t.slice(0, 4))),
+        (tb) =>
+          tb === t || (t.length >= 5 && tb.length >= 5 && tb.slice(0, 5) === t.slice(0, 5)),
       )
     ) {
       matches += 1;
@@ -253,7 +344,26 @@ export function translateOffline(
     }
   }
 
-  // 5. Fuzzy similarity search in phrasebook
+  // 4b. Check exact match across the 60-unit curricula (180 paired phrases)
+  for (const pair of getCurriculumPairs()) {
+    if (pair.variantsEs.includes(norm)) {
+      return {
+        id,
+        sourceEs: cleaned,
+        targetLang,
+        englishText: pair.en,
+        englishPhonetic: pair.enPhonetic,
+        chineseSimplified: pair.zh,
+        chinesePinyin: pair.zhPinyin,
+        contextNote: `Frase del curso offline (${pair.unitTitle}).`,
+        source: 'offline-exact',
+        isFavorite: false,
+        createdAt: now,
+      };
+    }
+  }
+
+  // 5. High-confidence fuzzy similarity search in phrasebook
   let bestPhrase = OFFLINE_PHRASEBOOK[0];
   let bestScore = 0;
 
@@ -270,7 +380,7 @@ export function translateOffline(
     }
   }
 
-  if (bestScore >= 0.25) {
+  if (bestScore >= 0.6) {
     return {
       id,
       sourceEs: cleaned,
@@ -279,26 +389,25 @@ export function translateOffline(
       englishPhonetic: bestPhrase.enPhonetic,
       chineseSimplified: bestPhrase.zh,
       chinesePinyin: bestPhrase.zhPinyin,
-      contextNote: `Frase offline más cercana a "${bestPhrase.es}".`,
+      contextNote: `Frase offline equivalente a "${bestPhrase.es}".`,
       source: 'offline-similar',
       isFavorite: false,
       createdAt: now,
     };
   }
 
-  // 6. Graceful fallback
+  // 6. Honest unmatched state (never fabricate an unrelated English/Chinese phrase)
   return {
     id,
     sourceEs: cleaned,
     targetLang,
-    englishText: 'Excuse me, could you help me with this? (See Spanish note)',
-    englishPhonetic:
-      '/ɪkˈskjuːz miː kʊd juː hɛlp miː wɪð ðɪs/ · iks-kius mi, kud yu jelp mi',
-    chineseSimplified: '不好意思，您能帮我看看这个吗？',
-    chinesePinyin: 'Bù hǎoyìsi, nín néng bāng wǒ kànkan zhège ma?',
+    englishText: '',
+    englishPhonetic: '',
+    chineseSimplified: '',
+    chinesePinyin: '',
     contextNote:
-      'Sin conexión esta oración libre no está en el diccionario local; se ofrece una frase puente útil o puedes buscar en el Pack Offline.',
-    source: 'offline-similar',
+      'Esta frase libre no está en el diccionario básico sin conexión. Para traducir cualquier texto libre en tu celular, descarga el Paquete Offline en APK / Offline o conecta un Servidor IA.',
+    source: 'offline-unmatched',
     isFavorite: false,
     createdAt: now,
   };
@@ -310,6 +419,7 @@ export interface ReverseTranslationOutput {
   romanization: string;
   contextNote: string;
   source: 'ai' | 'offline-exact' | 'offline-similar';
+  unmatched?: boolean;
 }
 
 export function translateReverseOffline(
@@ -438,5 +548,6 @@ export function translateReverseOffline(
     romanization: '',
     contextNote: 'Frase fuera del diccionario inverso local.',
     source: 'offline-similar',
+    unmatched: true,
   };
 }

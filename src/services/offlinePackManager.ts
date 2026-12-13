@@ -76,6 +76,11 @@ function getWorker(): Worker {
   return workerInstance;
 }
 
+function getOrtBaseUrl(): string {
+  if (typeof window === 'undefined') return '/ort/';
+  return new URL(`${import.meta.env.BASE_URL}ort/`, window.location.href).toString();
+}
+
 function callWorker<T>(
   type: string,
   payload?: Record<string, unknown>,
@@ -89,7 +94,14 @@ function callWorker<T>(
       reject,
       onProgress,
     });
-    worker.postMessage({type, requestId, payload});
+    worker.postMessage({
+      type,
+      requestId,
+      payload: {
+        ...payload,
+        ortBaseUrl: getOrtBaseUrl(),
+      },
+    });
   });
 }
 
@@ -157,13 +169,11 @@ export async function downloadOfflinePack(
   });
 
   // Pre-warm ONNX WASM assets in cache so they remain available offline
-  const ortBase = `${import.meta.env.BASE_URL}ort/`;
+  const ortBase = getOrtBaseUrl();
   try {
     await Promise.allSettled([
-      fetch(`${ortBase}ort-wasm-simd-threaded.mjs`),
-      fetch(`${ortBase}ort-wasm-simd-threaded.wasm`),
-      fetch(`${ortBase}ort-wasm-simd-threaded.jsep.mjs`),
-      fetch(`${ortBase}ort-wasm-simd-threaded.jsep.wasm`),
+      fetch(`${ortBase}ort-wasm-simd-threaded.asyncify.mjs`),
+      fetch(`${ortBase}ort-wasm-simd-threaded.asyncify.wasm`),
     ]);
   } catch {
     // ignore

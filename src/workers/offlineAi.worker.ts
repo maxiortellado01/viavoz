@@ -1,11 +1,32 @@
 import {env, pipeline} from '@huggingface/transformers';
 import {pinyin} from 'pinyin-pro';
 
+function resolveOrtBaseUrl(): string {
+  const base = import.meta.env.BASE_URL || '/';
+  if (base.startsWith('/')) {
+    return new URL(`${base}ort/`, self.location.origin).toString();
+  }
+  const workerUrl = new URL(self.location.href);
+  const rootPath = workerUrl.pathname.includes('/assets/')
+    ? workerUrl.pathname.replace(/\/assets\/.*$/, '/')
+    : '/';
+  return new URL(`${rootPath}ort/`, self.location.origin).toString();
+}
+
+function configureOnnxWasm(ortBaseUrl?: string) {
+  const ortBase = (ortBaseUrl || resolveOrtBaseUrl()).replace(/\/?$/, '/');
+  if (env.backends?.onnx?.wasm) {
+    env.backends.onnx.wasm.wasmPaths = {
+      mjs: `${ortBase}ort-wasm-simd-threaded.asyncify.mjs`,
+      wasm: `${ortBase}ort-wasm-simd-threaded.asyncify.wasm`,
+    };
+    env.backends.onnx.wasm.numThreads = 1;
+  }
+}
+
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-if (env.backends?.onnx?.wasm) {
-  env.backends.onnx.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/`;
-}
+configureOnnxWasm();
 
 type AsrPipeline = (
   audio: Float32Array,
@@ -95,6 +116,10 @@ self.onmessage = async (event: MessageEvent) => {
     requestId: string;
     payload?: Record<string, unknown>;
   };
+
+  if (typeof payload?.ortBaseUrl === 'string' && payload.ortBaseUrl) {
+    configureOnnxWasm(payload.ortBaseUrl);
+  }
 
   try {
     if (type === 'DOWNLOAD_ALL') {

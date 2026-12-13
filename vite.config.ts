@@ -10,12 +10,22 @@ function ensureOrtAssets(rootDir: string) {
   const destDir = path.resolve(rootDir, 'public/ort');
   if (!fs.existsSync(srcDir)) return;
   const files = [
+    'ort-wasm-simd-threaded.asyncify.mjs',
+    'ort-wasm-simd-threaded.asyncify.wasm',
+  ];
+  const staleFiles = [
     'ort-wasm-simd-threaded.mjs',
     'ort-wasm-simd-threaded.wasm',
     'ort-wasm-simd-threaded.jsep.mjs',
     'ort-wasm-simd-threaded.jsep.wasm',
   ];
   fs.mkdirSync(destDir, {recursive: true});
+  for (const stale of staleFiles) {
+    const stalePath = path.join(destDir, stale);
+    if (fs.existsSync(stalePath)) {
+      fs.rmSync(stalePath, {force: true});
+    }
+  }
   for (const file of files) {
     const src = path.join(srcDir, file);
     const dest = path.join(destDir, file);
@@ -212,18 +222,6 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-
-          if (isApkBuild && fs.existsSync(distDir)) {
-            const jsepFiles = [
-              path.join(distDir, 'ort', 'ort-wasm-simd-threaded.jsep.wasm'),
-              path.join(distDir, 'ort', 'ort-wasm-simd-threaded.jsep.mjs'),
-            ];
-            for (const f of jsepFiles) {
-              if (fs.existsSync(f)) {
-                fs.rmSync(f, {force: true});
-              }
-            }
           }
         },
       },

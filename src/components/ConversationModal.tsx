@@ -27,6 +27,7 @@ interface ConversationModalProps {
   isOnline: boolean;
   forceOffline: boolean;
   slowSpeech: boolean;
+  initialPartnerLang?: 'en' | 'zh';
   history: TranslationResult[];
   onSaveTranslation: (item: TranslationResult) => void;
   onClose: () => void;
@@ -45,11 +46,12 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
   isOnline,
   forceOffline,
   slowSpeech,
+  initialPartnerLang = 'en',
   history,
   onSaveTranslation,
   onClose,
 }) => {
-  const [partnerLang, setPartnerLang] = useState<'en' | 'zh'>('en');
+  const [partnerLang, setPartnerLang] = useState<'en' | 'zh'>(initialPartnerLang);
   const [handsFree, setHandsFree] = useState(false);
   const [autoTurnLabel, setAutoTurnLabel] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -154,11 +156,22 @@ export const ConversationModal: React.FC<ConversationModalProps> = ({
         }
         if (!mainText) {
           const local = translateOffline(clean, partnerLang, history);
+          if (local.source === 'offline-unmatched') {
+            setErrorMsg(local.contextNote);
+            return;
+          }
           mainText =
             partnerLang === 'zh' ? local.chineseSimplified : local.englishText;
           rom =
             partnerLang === 'zh' ? local.chinesePinyin : local.englishPhonetic;
         }
+      }
+
+      if (!mainText) {
+        setErrorMsg(
+          'No se pudo traducir esta frase. Descarga el Paquete Offline en APK / Offline o conecta un Servidor IA.',
+        );
+        return;
       }
 
       const card: TurnCard = {

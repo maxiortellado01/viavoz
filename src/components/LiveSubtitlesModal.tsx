@@ -28,6 +28,7 @@ interface LiveSubtitlesModalProps {
   isOnline: boolean;
   forceOffline: boolean;
   slowSpeech: boolean;
+  initialSpokenLang?: 'en' | 'zh';
   history: TranslationResult[];
   onSaveTranslation: (item: TranslationResult) => void;
   onClose: () => void;
@@ -56,12 +57,13 @@ export const LiveSubtitlesModal: React.FC<LiveSubtitlesModalProps> = ({
   isOnline,
   forceOffline,
   slowSpeech,
+  initialSpokenLang = 'en',
   history,
   onSaveTranslation,
   onClose,
 }) => {
   const effectiveOffline = !isOnline || forceOffline;
-  const [spokenLang, setSpokenLang] = useState<'en' | 'zh'>('en');
+  const [spokenLang, setSpokenLang] = useState<'en' | 'zh'>(initialSpokenLang);
   const [isListening, setIsListening] = useState(false);
   const [interimText, setInterimText] = useState('');
   const [manualText, setManualText] = useState('');
@@ -76,7 +78,7 @@ export const LiveSubtitlesModal: React.FC<LiveSubtitlesModalProps> = ({
   const restartTimerRef = useRef<number | null>(null);
   const lastFinalIndexRef = useRef(-1);
   const interimTextRef = useRef('');
-  const spokenLangRef = useRef<'en' | 'zh'>('en');
+  const spokenLangRef = useRef<'en' | 'zh'>(initialSpokenLang);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   useWakeLock(isListening);

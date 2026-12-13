@@ -1,4 +1,5 @@
 export type TargetMode = 'both' | 'en' | 'zh';
+export type TranslationDirection = 'es-en' | 'en-es' | 'es-zh' | 'zh-es';
 export type AppTab = 'translate' | 'learn-en' | 'learn-zh' | 'offline';
 export type LearningLang = 'en' | 'zh';
 export type ThemeMode = 'dark' | 'light';
@@ -7,6 +8,7 @@ export interface TranslationResult {
   id: string;
   sourceEs: string;
   targetLang: TargetMode;
+  direction?: TranslationDirection;
   englishText: string;
   englishPhonetic: string;
   chineseSimplified: string;
@@ -17,7 +19,8 @@ export interface TranslationResult {
     | 'offline-neural'
     | 'offline-exact'
     | 'offline-composed'
-    | 'offline-similar';
+    | 'offline-similar'
+    | 'offline-unmatched';
   isFavorite: boolean;
   createdAt: number;
 }
